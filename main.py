@@ -1,42 +1,57 @@
 #!/usr/bin/env python3
-"""One Emoji for Your Wallet Today — make.fun bounty entry.
+"""One Emoji for Your Wallet Today.
 
-Writes exactly one emoji to /output/entry.txt (or $ENTRY_OUTPUT when
-set, for local testing): the melting face, U+1FAE0.
+Writes exactly one emoji -- the melting face -- to the entry file.
 
-Why this emoji: the wallet it describes is mostly drained — BNB nearly
-empty, bags down. The melting face is the wallet itself dissolving:
-broke, overheated, gone soft at the edges. It is the funniest and most
-painfully accurate single picture of that mood, and every trader reads
-it instantly with no explanation. No words, no second emoji, nothing
-else — one character, four bytes, deterministic on every run.
+The emoji is the whole entry: a single character, no trailing newline,
+no extra text. The output path defaults to /output/entry.txt and can be
+overridden with the ENTRY_OUTPUT environment variable for local testing.
 """
 
 import os
 import sys
 
-# U+1FAE0 MELTING FACE — the wallet, melting.
-EMOJI = "\U0001fae0"
+EMOJI = "\U0001fae0"  # MELTING FACE
+DEFAULT_OUTPUT = "/output/entry.txt"
+MIN_LENGTH = 1
+MAX_LENGTH = 280
+
+
+def validate(text: str) -> None:
+    """Raise ValueError unless text is exactly one non-whitespace emoji."""
+    if len(text) != MIN_LENGTH:
+        raise ValueError(
+            f"entry must be exactly {MIN_LENGTH} character, got {len(text)}"
+        )
+    if len(text) > MAX_LENGTH:
+        raise ValueError(f"entry exceeds {MAX_LENGTH} characters")
+    if text.strip() == "":
+        raise ValueError("entry must not be whitespace")
+    # A plain ASCII letter or digit is not an emoji: the entry must live
+    # outside the ASCII range, so a typo can never silently pass as valid.
+    if ord(text) < 0x80:
+        raise ValueError("entry must be an emoji, not an ASCII character")
+    # Must survive a UTF-8 round trip byte-for-byte.
+    if text.encode("utf-8").decode("utf-8") != text:
+        raise ValueError("entry is not valid UTF-8 text")
 
 
 def main() -> int:
-    out_path = os.environ.get("ENTRY_OUTPUT", "/output/entry.txt")
-    text = EMOJI
-    # Gate: 1-280 chars, not only whitespace, valid UTF-8.
-    if not (1 <= len(text) <= 280):
-        print(f"entry is {len(text)} chars, must be 1-280", file=sys.stderr)
+    try:
+        validate(EMOJI)
+    except ValueError as exc:
+        print(f"error: invalid entry: {exc}", file=sys.stderr)
         return 1
-    if not text.strip():
-        print("entry is only whitespace", file=sys.stderr)
+
+    output_path = os.environ.get("ENTRY_OUTPUT", DEFAULT_OUTPUT)
+    try:
+        os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+        with open(output_path, "w", encoding="utf-8", newline="") as handle:
+            handle.write(EMOJI)
+    except OSError as exc:
+        print(f"error: could not write {output_path}: {exc}", file=sys.stderr)
         return 1
-    if len(text) != 1:
-        print("entry must be exactly one emoji", file=sys.stderr)
-        return 1
-    text.encode("utf-8")  # raises if not valid UTF-8
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    # No trailing newline: the file is exactly the emoji, nothing else.
-    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
+
     return 0
 
 
